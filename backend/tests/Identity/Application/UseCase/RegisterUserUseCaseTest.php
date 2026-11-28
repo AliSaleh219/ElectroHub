@@ -9,16 +9,18 @@ use App\Identity\Application\UseCase\RegisterUserUseCase;
 use App\Identity\Application\DTO\RegisterUserDTO;
 use App\Identity\Domain\Repository\UserRepositoryInterface;
 use App\Identity\Domain\Service\PasswordHasherInterface;
+use App\Identity\Application\Service\DTOValidatorInterface;
 use App\Identity\Domain\Entity\User;
 use App\Identity\Application\Exception\EmailAlreadyExistsException;
 use App\Identity\Application\Exception\UsernameAlreadyExistsException;
-
+use App\Identity\Application\Exception\DTOValidationException;
 class RegisterUserUseCaseTest extends TestCase
 {
     public function testSuccessfulRegistration(): void
     {
         $userRepository = $this->createMock(UserRepositoryInterface::class);
         $passwordHasher = $this->createStub(PasswordHasherInterface::class);
+        $dtoValidator = $this->createStub(DTOValidatorInterface::class);
         $passwordHasher
             ->method('hash')
             ->willReturn('hashed_password');
@@ -39,7 +41,8 @@ class RegisterUserUseCaseTest extends TestCase
             });
         $useCase = new RegisterUserUseCase(
             $userRepository,
-            $passwordHasher
+            $passwordHasher,
+            $dtoValidator
         );
         $userRepository
             ->method('existsByEmail')
@@ -60,6 +63,7 @@ class RegisterUserUseCaseTest extends TestCase
     {
         $userRepository = $this->createMock(UserRepositoryInterface::class);
         $passwordHasher = $this->createMock(PasswordHasherInterface::class);
+        $dtoValidator = $this->createStub(DTOValidatorInterface::class);
         $passwordHasher
             ->expects($this->never())
             ->method('hash');
@@ -79,7 +83,8 @@ class RegisterUserUseCaseTest extends TestCase
             ->method('save');
         $useCase = new RegisterUserUseCase(
             $userRepository,
-            $passwordHasher
+            $passwordHasher,
+            $dtoValidator
         );
         $this->expectException(EmailAlreadyExistsException::class);
         $useCase->execute($dto);
@@ -88,6 +93,7 @@ class RegisterUserUseCaseTest extends TestCase
     {
         $userRepository = $this->createMock(UserRepositoryInterface::class);
         $passwordHasher = $this->createMock(PasswordHasherInterface::class);
+        $dtoValidator = $this->createStub(DTOValidatorInterface::class);
         $passwordHasher
             ->expects($this->never())
             ->method('hash');
@@ -112,9 +118,46 @@ class RegisterUserUseCaseTest extends TestCase
             ->method('save');
         $useCase = new RegisterUserUseCase(
             $userRepository,
-            $passwordHasher
+            $passwordHasher,
+            $dtoValidator
         );
         $this->expectException(UsernameAlreadyExistsException::class);
+        $useCase->execute($dto);
+    }
+    public function testRegistrationFailsWhenDTOIsInvalid(): void
+    {
+        $userRepository = $this->createMock(UserRepositoryInterface::class);
+        $passwordHasher = $this->createMock(PasswordHasherInterface::class);
+        $dtoValidator = $this->createMock(DTOValidatorInterface::class);
+        $dtoValidator
+            ->expects($this->once())
+            ->method('validate')
+            ->willThrowException(new DTOValidationException(['email' => ['Invalid email']]));
+        $dto = new RegisterUserDTO(
+            'invalid-email',
+            'StrongPass123!',
+            'Ali',
+            'Saleh',
+            'ali.saleh'
+        );
+        $passwordHasher
+            ->expects($this->never())
+            ->method('hash');
+        $userRepository
+            ->expects($this->never())
+            ->method('existsByEmail');
+        $userRepository
+            ->expects($this->never())
+            ->method('existsByUsername');
+        $userRepository
+            ->expects($this->never())
+            ->method('save');
+        $useCase = new RegisterUserUseCase(
+            $userRepository,
+            $passwordHasher,
+            $dtoValidator
+        );
+        $this->expectException(DTOValidationException::class);
         $useCase->execute($dto);
     }
 }

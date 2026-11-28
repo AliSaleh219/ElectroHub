@@ -8,16 +8,21 @@ use App\Identity\Domain\Service\PasswordHasherInterface;
 use App\Identity\Application\DTO\RegisterUserDTO;
 use App\Identity\Application\Exception\EmailAlreadyExistsException;
 use App\Identity\Application\Exception\UsernameAlreadyExistsException;
+use App\Identity\Application\Service\DTOValidatorInterface;
+
 class RegisterUserUseCase
 {
     public function __construct(
         private UserRepositoryInterface $userRepository,
-        private PasswordHasherInterface $passwordHasher
+        private PasswordHasherInterface $passwordHasher,
+        private DTOValidatorInterface $dtoValidator
     ) {
     }
 
     public function execute(RegisterUserDTO $dto): void
     {
+        $this->dtoValidator->validate($dto);
+
         if ($this->userRepository->existsByEmail($dto->getEmail())) {
             throw new EmailAlreadyExistsException();
         }
